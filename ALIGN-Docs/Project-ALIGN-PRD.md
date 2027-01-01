@@ -14,6 +14,8 @@
 | Operating model | Offline-first with online synchronization |
 | Status | Requirements engineering; pending stakeholder approval |
 
+Track classroom validation and downstream deliverables in the [seven-phase roadmap and checklist](Roadmap.md).
+
 ## 1. Executive summary
 
 Read Tracker Plus is a proposed literacy intervention and reading monitoring platform. It combines teacher-led assessments, interactive reading exercises, optional validated on-device speech assessment, intervention management and institutional reporting. Core workflows must remain usable without internet connectivity after provisioning. Online services provide synchronization, centralized administration, content distribution and consolidated reporting.
@@ -475,7 +477,7 @@ Read-only actions do not create outbox mutations. Administrative actions requiri
 
 ### 24.1 Notation and conventions
 
-**Classroom interpretation of the existing Draw.io and PNG set.** The context and Level 1 learner access arrows represent identification relayed through an assigned teacher. The teacher supplies the authorization context to Level 2 assessment. A printed card supplies the prompt and the teacher enters marks directly into the attempt store. Level 3 speech applies only when explicitly enabled. Synchronization and reconciliation receive teacher-authored operations. The earlier learner access labels are superseded by FR-01 and FR-06.
+Only staff exchange data directly with ALIGN. The learner responds orally to a teacher. The teacher confirms the roster match and submits marks through process 2.0. Staff authorization comes from 1.0. Repeated symbols with the same identifier refer to one logical process or store. Read each band from its inputs through the central process to its outputs. Internal arrows appear at the originating process.
 
 These are logical DFDs, not control-flow diagrams. The PNG diagrams use partitioned rounded processes, double-outline external entities and open-ended data stores with identifier compartments. Neighboring processes retain process symbols. Editable source: [Draw.io diagrams](diagrams/dfd/Project-ALIGN-DFD.drawio). Arrows represent named data, never control transitions. D0 denotes a logical store group that is decomposed into D1–D8 below; these are logical stores, not new ERD tables. The context diagram is called Level 0 in this document. Level 3 decomposes selected Level 2 processes rather than duplicating the entire system.
 
@@ -514,7 +516,7 @@ These are logical DFDs, not control-flow diagrams. The PNG diagrams use partitio
 [Open PNG](diagrams/dfd/level-3-speech.png)
 
 
-Audio is transient by default. Non-speech exercises may use deterministic scoring in 2.2.4 instead of the acoustic path; their response context passes directly from 2.2.1 to 2.2.4. Low confidence produces a retry or review outcome, not a definitive reading failure.
+Manual marks pass directly from 2.2.1 to 2.2.4 with the selected rubric. The teacher can use a printed prompt with the microphone disabled. Optional speech assistance uses transient audio and sends uncertain results to the teacher for review. Process 2.3 records the teacher's decision.
 
 ### 24.7 Level 3 — Decomposition of 5.2 (exchange and reconciliation)
 
@@ -540,7 +542,6 @@ Mermaid flowchart syntax approximates UML use case ellipses and the system bound
 
 ```mermaid
 flowchart LR
-    L[Learner responding orally]
     T[Teacher]
     A[School administrator]
     S[System administrator]
@@ -548,9 +549,9 @@ flowchart LR
         direction TB
         U1([Access authorized session])
         U2([Guide reading exercise])
-        U3([Capture response])
+        U3([Record oral response])
         U4([Evaluate response using validated AI])
-        U5([Receive feedback and rewards])
+        U5([Present feedback and rewards])
         U6([Review progress with learner])
         U7([Manage assigned learners])
         U8([Conduct teacher assessment])
@@ -569,8 +570,7 @@ flowchart LR
         U21([Review diagnostics and audit records])
         U22([Persist assessment and progress])
     end
-    L --- U3 & U5 & U6
-    T --- U1 & U2 & U6 & U7 & U8 & U9 & U10 & U11 & U12 & U13 & U17 & U18
+    T --- U1 & U2 & U3 & U5 & U6 & U7 & U8 & U9 & U10 & U11 & U12 & U13 & U17 & U18
     A --- U1 & U13 & U15 & U17
     S --- U1 & U16 & U17 & U18 & U19 & U20 & U21
     U2 -. "«include»" .-> U3
