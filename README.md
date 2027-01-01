@@ -1,8 +1,6 @@
-# Project A.U.R.O.R.A.
+# Project ALIGN — Read Tracker Plus
 
-**Adaptive Unified Reading Optimization and Recognition Application**
-
-Project AURORA is an AI-assisted literacy assessment and learning
+Project ALIGN is an AI-assisted literacy assessment and learning
 platform designed to help young learners develop foundational
 reading skills through interactive exercises, speech recognition,
 and personalized feedback.
