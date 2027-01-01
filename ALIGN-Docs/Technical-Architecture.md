@@ -24,9 +24,22 @@ This decision supersedes the Android-first proposal and requires reconciliation 
 
 Cache the application shell and approved public assets with a service worker. Keep private responses out of HTTP and service worker caches. Request persistent storage, check the result and show storage readiness before offline work. Sync on open, resume, reconnection and manual request while active. Display the pending count until acknowledgement. Browser data clearing can destroy unsynced work. Verify the recoverable backup interval with school IT before enabling offline capture.
 
+### Staff and student sign-in
+
+**Staff sign-in** is one shared page for teachers and administrators. After authentication, FastAPI verifies active school membership and derives permissions from the staff account. Route teachers to their classroom dashboard and administrators to the administration dashboard. Enforce permissions on every request. Administrative access alone does not grant classroom access.
+
+**Student sign-in** opens from the teacher dashboard after the teacher selects a class. The student can recite their Learner Reference Number (LRN) or show their school ID. The teacher types the LRN into a single numeric text field that preserves leading zeros. No barcode, student password, PIN or email is required. The LRN identifies the student. The teacher session authorizes access.
+
+1. Online, submit the LRN in the body of POST /v1/student-sessions. Exclude it from logs, analytics and URLs. FastAPI checks the teacher's assignment, active enrollment and class scope before returning a name for confirmation. Rate-limit attempts and give the same response for unknown, inactive and out-of-scope learners.
+2. Offline, require an unlocked teacher workspace and a valid provisioned assignment. During online provisioning, FastAPI builds a separate lookup index for each teacher and device using a dedicated random HMAC key and the assigned roster only. Encrypt the index and protect its key under the local unlock policy. Match the typed LRN in memory. Keep the central lookup secret on the server. Refresh the index on assignment changes and block offline lookup when authorization expires.
+3. Clear the LRN field after lookup. The teacher confirms the name before starting an assessment. Bind the assessment to the teacher, class and learner UUID. A failed or canceled lookup clears the selection. Require online enrollment for missing profiles.
+4. After saving or ending the assessment, clear the selected profile and return to an empty LRN field for the next learner. Preserve committed pending work. Lock or staff sign-out closes the student session.
+
+Test both staff dashboard routes, direct access without teacher permission, offline lookup after restart, out-of-class denial, expired access and consecutive assessments for two students. Verify that raw LRNs never appear in browser storage, logs or sync operations.
+
 ### Identity and mandatory encryption
 
-Create a student account as a school-scoped learner profile linked to a required Learner Reference Number (LRN). Use a random UUID for relationships, URLs, operations and reporting joins. A teacher authenticates under their own identity. Never use the LRN as a password, token or public identifier. Restrict enrollment to connected authorized staff. Validate and encrypt the LRN at enrollment. Resolve duplicates centrally using a school-scoped keyed HMAC-SHA-256 lookup with a separate secret and a unique database constraint. Limit lookup access, mask displayed values and audit exceptional disclosure. Exclude LRNs from offline rosters and routine reports.
+Create a school-scoped learner profile with a required LRN. Use a random UUID for relationships, URLs, operations and reporting joins. Restrict enrollment to connected authorized staff. Validate and encrypt the LRN at enrollment. Resolve duplicates centrally using a school-scoped keyed HMAC-SHA-256 lookup with a separate secret and a unique database constraint. Apply the same LRN normalization during enrollment and online and offline lookup. Mask displayed values and audit exceptional disclosure. Exclude raw LRNs from offline rosters and routine reports.
 
 **AES-256-GCM is mandatory for all persisted teacher, student and administrator data.** Cover identity and contact fields, assignments, scores, interventions, audit payloads, pending operations, cached reports, backups and exports. Inventory sensitive metadata too. Document any clear routing identifiers, revisions and derived indexes for explicit review. Use TLS in transit. Keep decrypted values in authorized active sessions only.
 
@@ -69,7 +82,7 @@ Use the same fixtures for TypeScript rules and Python validation. The API checks
 ### First end-to-end workflow
 
 1. A staff member signs in online and registers the device. The service issues scoped access for assigned classes and provisions the approved roster, content and policy. Verify the staff token and current school membership on every server request.
-2. Unlock the local staff workspace under the approved offline policy. Check teacher assignment before opening a profile. Clear the previous learner views on switch and use an approved session storage mechanism.
+2. The teacher opens Student sign-in, enters the LRN and confirms the matched learner under the access rules above.
 3. Save an attempt, its reward entitlement and pending operation atomically. Show success after commit. Derive progress from unique attempts and teacher decisions. Keep uncertain speech pending for review and allow manual assessment.
 4. A teacher records baseline, target skill, planned action and follow-up date. Append observations and reassessments to the intervention history. Generate class reports from a consistent local snapshot showing class, filters, last successful pull and pending count. Label cached school summaries with their snapshot date.
 5. Require export permission and audit each export. Use the approved browser download flow for approved destinations. Compare PDF, CSV and XLSX totals with the same fixture. Central reports include synchronized records only.
