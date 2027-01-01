@@ -3,7 +3,7 @@
 
 | Property | Value |
 |---|---|
-| Version | 0.3.1 — Draft |
+| Version | 0.3.2 — Draft |
 | Date | December 18, 2026 |
 | Project | Academic Literacy Improvement through Guided Monitoring and Nurturing Reading Development |
 | Beneficiary | Mabayuan Elementary School |
@@ -40,7 +40,7 @@ In scope: learner profiles, teacher assessments, curriculum packages, offline le
 
 | Role | Permissions |
 |---|---|
-| Learner | Access assigned activities and personal feedback; no access to other learners' records |
+| Learner | Reads aloud and receives teacher-guided feedback while the teacher operates the device |
 | Teacher | Manage assigned learners, assess reading, assign interventions and export authorized classroom reports |
 | School administrator | Manage school configuration and authorized school-wide reports |
 | System administrator | Maintain infrastructure, accounts, devices and packages; no unrestricted educational-record access by default |
@@ -70,13 +70,13 @@ Offline operation must not require live authentication, remote assets, CDN fonts
 
 ### FR-01 — Authentication and access management (P0)
 
-Support role-based authorization, secure sessions, registered devices and offline access for previously provisioned users. Learners use simplified teacher-managed profiles or PINs rather than mandatory personal email accounts. Rate-limit authentication attempts and protect local credentials with platform-backed storage. On shared devices, isolate learner sessions and prevent access to teacher screens.
+Teachers and administrators share a staff sign-in page. Verify school membership and roles on the server and route staff to their respective dashboards. Classroom access requires teacher assignment. Only teachers handle classroom devices. Find student selects an assigned learner within the teacher session without opening a student account or creating a learner session. Rate-limit authentication and lookup attempts. Register devices, protect local keys, isolate staff workspaces and enforce provisioned offline access limits.
 
 Acceptance: a provisioned teacher can reopen the app offline; an unprivileged learner cannot access another learner's records; revoked access is enforced upon successful reconnection.
 
 ### FR-02 — Learner information management (P0)
 
-Support enrollment, grade and section assignment, teacher assignment, bulk import, academic-year transitions and historical reading records. Use stable internal identifiers and collect only school-approved fields. Validate imports and report rejected rows. Archive rather than silently erase historical records when learners transfer.
+Require the Learner Reference Number (LRN) at authorized online enrollment. Use a stable internal UUID for record links. Validate imports, report rejected rows and support grade, section and teacher assignments, academic-year transitions and assessment history. Archive transferred records. Teachers can find assigned learners by name or manually entered LRN online and offline. Preserve leading zeros and confirm duplicate names using a school-approved roster detail.
 
 Acceptance: transferring a learner preserves assessment history; repeated imports do not create unintended duplicates.
 
@@ -84,7 +84,7 @@ Acceptance: transferring a learner preserves assessment history; repeated import
 
 Provide teacher-approved letter recognition, letter-sound association, CVC word reading, blending and consonant-cluster activities. Sentence reading and comprehension may follow as P1. Support audio instructions, visual prompts, repetition, progressive difficulty and accessible feedback. Curriculum and language must be approved by educators. All installed activities must work offline.
 
-Acceptance: a learner completes an installed activity in airplane mode and the result survives an application restart.
+Acceptance: in airplane mode the teacher presents an installed activity, records the learner’s oral response and retrieves the saved result after restart.
 
 ### FR-04 — AI-assisted speech assessment (conditional P0/P1)
 
@@ -115,9 +115,9 @@ Acceptance: rewards are durable offline and synchronization does not duplicate r
 
 ### FR-06 — Reading assessment management (P0)
 
-Support baseline, formative, periodic and post-intervention assessments. Provide configurable rubrics, proficiency classifications, observations, dates and teacher corrections. Record the rubric version, assessor and correction history. Do not hardcode an unapproved reading framework.
+From the teacher dashboard, choose **Assess a student**, select a class and use **Find student** by name or LRN. Confirm the learner and select a baseline, formative, periodic or post-intervention assessment. The teacher presents a printed card or displays a prompt while holding the device, records each response manually and reviews the score. Support configurable rubrics, proficiency classifications, observations, dates and audited corrections. Record learner UUID, class, assessor, rubric version and date. Require educator approval for the reading framework.
 
-Acceptance: teacher corrections preserve the original assessment and an audit record.
+Acceptance: with the microphone disabled and the device offline, a teacher saves an assessment, selects **Assess next student** and assesses a second learner under the same teacher session. Clear the prior selection, responses and score. A failed save retains the draft against the original learner. Corrections preserve the original assessment and audit history.
 
 ### FR-07 — Progress monitoring (P0)
 
@@ -155,8 +155,7 @@ Support account and device management, configuration, access logs, assessment ch
 
 ```mermaid
 flowchart TD
-    L[Learner Android app] --> B[Shared domain logic]
-    T[Teacher offline-capable app] --> B
+    T[Teacher-operated offline PWA] --> B[Shared domain logic]
     B --> D[Encrypted local database]
     B --> M[On-device speech inference]
     B --> C[Local curriculum packages]
@@ -168,26 +167,25 @@ flowchart TD
     A --> R[Consolidated reporting]
 ```
 
-Use a modular monolith initially, with native inference isolated behind an interface. Separate services only when deployment or performance evidence justifies them. Online and offline clients share domain rules, validation contracts and identifiers.
+Use a modular monolith with optional speech inference behind an interface. Share validation rules, contracts and identifiers across the PWA and connected portal. See the [technical architecture](Technical-Architecture.md) for the proposed implementation and pilot criteria.
 
 ## 8. Proposed technology stack
 
 | Layer | Candidate technology |
 |---|---|
-| Learner app | React, TypeScript, Capacitor |
-| Native integration | Kotlin / Android audio APIs |
-| Teacher and admin interfaces | React / Next.js |
-| Local native storage | SQLite with encryption |
-| Web offline storage | IndexedDB, with approved protection for sensitive records |
-| Inference | ONNX Runtime Mobile or LiteRT |
+| Teacher PWA and connected portal | React, TypeScript, Vite and service worker for offline assets |
+| Device integration | Browser playback and optional teacher-controlled microphone |
+| Offline records | Dexie and IndexedDB with Web Crypto AES-256-GCM |
+| Native fallback | Capacitor if browser durability or key protection fails pilot tests |
+| Inference | Trial ONNX Runtime Web in a worker after manual scoring is available |
 | Model development | Python, PyTorch |
 | API | FastAPI |
 | Central database | PostgreSQL / Supabase |
-| Authentication | Supabase Auth plus secure offline provisioning |
+| Authentication | Staff identity provider subject to encryption review, with scoped offline teacher access |
 | Object storage | Supabase Storage or S3-compatible storage |
 | CI/CD | GitHub Actions |
-| Testing | Playwright, Vitest, Pytest, Android instrumentation |
-| Deployment | Docker and supported Android packages |
+| Testing | Playwright, Vitest, pytest and physical device trials |
+| Deployment | Versioned HTTPS PWA and Docker backend |
 
 Technology choices are provisional. Benchmark school devices and validate model compatibility before locking the stack. Never embed privileged backend credentials in clients.
 
@@ -202,7 +200,8 @@ erDiagram
     TEACHER ||--o{ CLASS_SECTION : manages
     CLASS_SECTION ||--o{ ENROLLMENT : includes
     LEARNER ||--o{ ENROLLMENT : has
-    LEARNER ||--o{ ASSESSMENT_ATTEMPT : completes
+    LEARNER ||--o{ ASSESSMENT_ATTEMPT : receives
+    TEACHER ||--o{ ASSESSMENT_ATTEMPT : records
     LEARNER ||--o{ INTERVENTION_PLAN : receives
     INTERVENTION_PLAN ||--o{ INTERVENTION_ACTIVITY : contains
     CURRICULUM_PACKAGE ||--o{ MODULE : contains
@@ -247,7 +246,7 @@ Targets are provisional, not measured performance or contractual guarantees. Def
 
 ## 12. Security and child data privacy
 
-Apply the Philippine Data Privacy Act of 2012 and applicable DepEd and institutional policies, subject to school privacy review. Implement least privilege, transport encryption, encrypted local storage and backups, secure key management, server-side authorization, input validation, dependency scanning and controlled exports. Minimize learner identifiers and separate production from test environments.
+Apply the Philippine Data Privacy Act of 2012 and applicable DepEd and institutional policies, subject to school privacy review. Require AES-256-GCM for persisted teacher, administrator and learner data including names, LRNs, offline records, backups and exports. Hash passwords with a salted password hashing algorithm. Verify provider-managed identity coverage before approval. Use TLS, least privilege, separate key management and synthetic test data. Use a school-scoped keyed lookup index for exact LRN matching and a separate encrypted offline index for assigned learners. Keep raw LRNs out of offline storage, URLs, logs, sync queues and routine reports.
 
 Raw learner audio is not retained or uploaded by default. Research or review recordings require an approved purpose, appropriate authorization, applicable consent and a defined retention/deletion policy. Never use production learner records in public repositories, external AI coding prompts or ordinary CI fixtures. Establish incident response, device-loss procedures and data-subject request handling with the school. Offline revocation and browser storage limitations must be explicitly assessed.
 
@@ -270,9 +269,9 @@ Establish acceptance thresholds with educators after feasibility experiments. Re
 
 ## 14. UX requirements
 
-Learner screens: profile selection, home, module selection, activity instructions, reading prompt, microphone capture, feedback and progress. Teacher screens: login, dashboard, class roster, learner profile, assessment entry, intervention planner, content library, reports and synchronization status. Administrator screens: school dashboard, accounts, devices, configuration, audit, backup and consolidated reporting.
+Staff share a sign-in page. Teacher screens include the dashboard, class roster, Find student, assessment entry, intervention planner, content library, reports and synchronization status. Provide a prompt-only display for teacher-held devices that hides names, scores, roster and staff controls. Administrators use connected management, audit, backup and reporting screens.
 
-Use large touch targets, simple language, audio guidance, high contrast, non-color-only feedback and clear offline indicators. Do not display sensitive proficiency labels publicly on shared learner screens. Validate designs with educators and age-appropriate usability sessions.
+Use large touch targets, simple language, audio guidance, high contrast, non-color-only feedback and clear offline indicators. Validate teacher operation and learner comprehension with educators and age-appropriate usability sessions.
 
 ## 15. Quality assurance and CI/CD
 
@@ -293,15 +292,18 @@ Require pull requests, peer review, linting, type checks, unit/integration tests
 | QA-11 | Device clock incorrect | Record ordering uses revisions, not device clock alone |
 | QA-12 | Repeated reward synchronization | No duplicate rewards |
 | QA-13 | Offline report | Correct local scope and freshness label |
-| QA-14 | Shared device session switch | Previous learner data not exposed |
+| QA-14 | Assess next student on a shared device | Previous learner details cleared and teacher remains signed in |
 | QA-15 | Schema upgrade with pending operations | Queue preserved or safely migrated |
+| QA-16 | Teacher assesses by name then LRN offline | Two distinct records, same assessor, no student session or microphone required |
+| QA-17 | Unassigned learner or expired teacher access | Lookup denied without disclosing profile details |
+| QA-18 | Local assessment save fails | Draft remains bound to original learner until saved or discarded |
 
 ## 16. Team composition
 
 | Role | Proposed personnel |
 |---|---:|
 | Technical lead / architect | 1 |
-| Learner app developers | 2 |
+| Teacher PWA developers | 2 |
 | Teacher/admin frontend developer | 1 |
 | Backend and synchronization engineer | 1 |
 | AI/ML engineers | 2 |
@@ -317,8 +319,8 @@ A six-member team requires overlapping responsibilities. Teachers retain curricu
 |---|---|---:|
 | Requirements | 1–2 | 60–100 |
 | Architecture/infrastructure | 2–4 | 80–140 |
-| Learner application | 4–10 | 180–300 |
-| Teacher/admin portals | 4–11 | 160–260 |
+| Teacher PWA and guided exercises | 4–10 | 180–300 |
+| Reporting and administration portal | 4–11 | 160–260 |
 | AI feasibility and development | 1–12 | 300–600 |
 | Offline storage/sync | 4–12 | 180–320 |
 | Reporting | 7–12 | 80–140 |
@@ -359,7 +361,7 @@ Production acceptance requires stakeholder sign-off, passing critical workflows,
 
 ## 20. Deployment and turnover
 
-Provide signed Android builds, a documented backend deployment, database migrations, configuration templates without secrets, installation guides, teacher training, administrator manuals, backup/restore instructions, source repository access and a maintenance ownership agreement. Establish hosting costs, credentials ownership, update procedures and a support escalation contact before production. The school must be able to export its authorized data without relying on the original developers.
+Provide a versioned PWA release, documented backend deployment, database migrations, configuration templates without secrets, installation guides, teacher training, administrator manuals, backup/restore instructions, source repository access and a maintenance ownership agreement. Establish hosting costs, credentials ownership, update procedures and a support escalation contact before production. The school must be able to export its authorized data without relying on the original developers.
 
 ## 21. Outstanding stakeholder decisions
 
@@ -401,15 +403,18 @@ flowchart TD
     G -- No --> D
     G -- Yes --> H{Authorized role}
     C -- Yes --> H
-    H -- Learner --> I[Select assigned exercise]
-    I --> J[Load local curriculum and prompts]
+    H -- Teacher --> I[Assess a student: select class and find by name or LRN]
+    I --> Match{Active assigned learner confirmed?}
+    Match -- No --> I
+    Match -- Yes --> Choose[Select exercise or assessment and rubric]
+    Choose --> J[Present printed card or local prompt]
     J --> K[Capture response]
-    K --> L{Validated speech model available?}
+    K --> L{Teacher opts into validated speech assistance?}
     L -- Yes --> M[Run local inference]
     M --> N{Sufficient confidence?}
     N -- Yes --> O[Generate provisional score and feedback]
     N -- No --> P[Retry or request teacher review]
-    L -- No --> P
+    L -- No --> Q
     P --> Q[Record pending or teacher-reviewed assessment]
     O --> R[Update progress and rewards]
     Q --> R
@@ -418,7 +423,14 @@ flowchart TD
     T --> U[Generate authorized classroom reports]
     H -- School administrator --> V[Manage school and review consolidated reports]
     H -- System administrator --> W[Manage devices, packages and recovery]
-    R --> X[Commit authorized changes and outbox atomically]
+    R --> Save{Assessment and outbox committed together?}
+    Save -- No --> Draft[Keep draft for same learner and retry save]
+    Draft --> Save
+    Save -- Yes --> Next{Assess next student?}
+    Next -- Yes --> Clear[Clear previous learner and responses]
+    Clear --> I
+    Next -- No --> Y
+    X[Commit authorized changes and outbox atomically]
     U --> X
     V --> X
     W --> X
@@ -504,18 +516,18 @@ Mermaid flowchart syntax approximates UML use case ellipses and the system bound
 
 ```mermaid
 flowchart LR
-    L[Learner]
+    L[Learner responding orally]
     T[Teacher]
     A[School administrator]
     S[System administrator]
     subgraph SYS[Read Tracker Plus system boundary]
         direction TB
         U1([Access authorized session])
-        U2([Complete reading exercise])
+        U2([Guide reading exercise])
         U3([Capture response])
         U4([Evaluate response using validated AI])
         U5([Receive feedback and rewards])
-        U6([View personal progress])
+        U6([Review progress with learner])
         U7([Manage assigned learners])
         U8([Conduct teacher assessment])
         U9([Review uncertain AI assessment])
@@ -533,8 +545,8 @@ flowchart LR
         U21([Review diagnostics and audit records])
         U22([Persist assessment and progress])
     end
-    L --- U1 & U2 & U6
-    T --- U1 & U7 & U8 & U9 & U10 & U11 & U12 & U13 & U17 & U18
+    L --- U3 & U5 & U6
+    T --- U1 & U2 & U6 & U7 & U8 & U9 & U10 & U11 & U12 & U13 & U17 & U18
     A --- U1 & U13 & U15 & U17
     S --- U1 & U16 & U17 & U18 & U19 & U20 & U21
     U2 -. "«include»" .-> U3
@@ -542,6 +554,7 @@ flowchart LR
     U2 -. "«include»" .-> U22
     U4 -. "«extend»" .-> U2
     U9 -. "«extend»" .-> U8
+    U8 -. "«include»" .-> U3
     U8 -. "«include»" .-> U22
     U14 -. "«extend»" .-> U13
     U18 -. "«extend»" .-> U17
@@ -551,8 +564,8 @@ flowchart LR
 
 | Use case | Primary actor | Preconditions | Success outcome | Alternate outcome |
 |---|---|---|---|---|
-| Complete reading exercise | Learner | Authorized local session; installed content | Attempt saved locally; supportive feedback | Retry, deterministic scoring or pending teacher review |
-| Conduct teacher assessment | Teacher | Assigned learner and approved rubric | Assessment recorded with provenance | Draft retained or correction audited |
+| Guide reading exercise | Teacher | Authorized teacher workspace and installed content | Teacher saves attempt and presents feedback | Retry or manual scoring |
+| Assess a student | Teacher | Assigned class and approved rubric | Teacher confirms learner by name or LRN, records responses and saves under teacher identity | Retain draft on failure and clear selection before next learner |
 | Manage intervention plans | Teacher | Authorized learner records | Targeted plan and activities recorded | Plan remains draft pending review |
 | Generate authorized reports | Teacher / school administrator | Authorized records available | Report generated with scope and data freshness | Cached report marked with synchronization date |
 | Synchronize records | Teacher / administrator | Valid server session and connectivity | Changes reconciled and checkpoint committed | Pending changes retained; conflicts surfaced |

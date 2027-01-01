@@ -14,7 +14,7 @@
 
 ### Decision rationale
 
-This decision supersedes the Android-first proposal and requires reconciliation with PRD sections 4 through 8 and the learner use cases before implementation. Retain literacy exercises, audio playback and per-learner rewards under teacher control. Confirm teacher-led pacing and scoring with educators. Independent student navigation and PIN login fall outside this delivery baseline.
+The teacher workflow implements [PRD FR-01, FR-02, FR-03 and FR-06](Project-ALIGN-PRD.md#6-functional-requirements). Retain literacy exercises, audio playback and per-learner rewards under teacher control. Confirm teacher-led pacing and scoring with educators.
 
 | Option | Benefit | Decision trigger |
 | --- | --- | --- |
@@ -24,18 +24,19 @@ This decision supersedes the Android-first proposal and requires reconciliation 
 
 Cache the application shell and approved public assets with a service worker. Keep private responses out of HTTP and service worker caches. Request persistent storage, check the result and show storage readiness before offline work. Sync on open, resume, reconnection and manual request while active. Display the pending count until acknowledgement. Browser data clearing can destroy unsynced work. Verify the recoverable backup interval with school IT before enabling offline capture.
 
-### Staff and student sign-in
+### Staff sign-in and teacher-led assessment
 
 **Staff sign-in** is one shared page for teachers and administrators. After authentication, FastAPI verifies active school membership and derives permissions from the staff account. Route teachers to their classroom dashboard and administrators to the administration dashboard. Enforce permissions on every request. Administrative access alone does not grant classroom access.
 
-**Student sign-in** opens from the teacher dashboard after the teacher selects a class. The student can recite their Learner Reference Number (LRN) or show their school ID. The teacher types the LRN into a single numeric text field that preserves leading zeros. No barcode, student password, PIN or email is required. The LRN identifies the student. The teacher session authorizes access.
+**Assess a student** opens from the teacher dashboard within the existing teacher session. Select a class, then use **Find student** to search the assigned roster by name or type the LRN from memory or a school ID. Preserve leading zeros. Both paths select a learner UUID for this assessment only. The student account stays closed throughout. No student session, credentials, barcode or device interaction is required.
 
-1. Online, submit the LRN in the body of POST /v1/student-sessions. Exclude it from logs, analytics and URLs. FastAPI checks the teacher's assignment, active enrollment and class scope before returning a name for confirmation. Rate-limit attempts and give the same response for unknown, inactive and out-of-scope learners.
+1. Online, search the authorized class roster by name or submit the LRN in the body of POST /v1/learners/lookup. Exclude search input from logs, analytics and URLs. FastAPI verifies teacher assignment, class scope and active enrollment before returning minimal confirmation details. Rate-limit lookups and give the same response for unknown, inactive and out-of-scope learners.
 2. Offline, require an unlocked teacher workspace and a valid provisioned assignment. During online provisioning, FastAPI builds a separate lookup index for each teacher and device using a dedicated random HMAC key and the assigned roster only. Encrypt the index and protect its key under the local unlock policy. Match the typed LRN in memory. Keep the central lookup secret on the server. Refresh the index on assignment changes and block offline lookup when authorization expires.
-3. Clear the LRN field after lookup. The teacher confirms the name before starting an assessment. Bind the assessment to the teacher, class and learner UUID. A failed or canceled lookup clears the selection. Require online enrollment for missing profiles.
-4. After saving or ending the assessment, clear the selected profile and return to an empty LRN field for the next learner. Preserve committed pending work. Lock or staff sign-out closes the student session.
+3. Clear the search input. For duplicate names show an approved distinguishing detail such as a classroom roster number. Require confirmation of the learner and selection of an approved assessment and rubric. Clear the selection on cancellation or lookup failure. Enrollment requires an authorized online workflow.
+4. The teacher holds the device while the learner reads aloud from a printed card or the prompt-only view. The teacher marks each response manually, reviews the score and saves it. Manual scoring must work with the microphone disabled.
+5. Bind the attempt to the confirmed learner UUID, class, acting teacher and rubric version. Recheck scope on save and synchronization. On failure keep the draft bound to its original learner and block switching until saved or explicitly discarded. After a successful local commit, **Assess next student** clears the name, responses and score and returns to Find student in the same class. Lock or sign-out hides all learner details.
 
-Test both staff dashboard routes, direct access without teacher permission, offline lookup after restart, out-of-class denial, expired access and consecutive assessments for two students. Verify that raw LRNs never appear in browser storage, logs or sync operations.
+Test both dashboard routes and deny classroom access without teacher permission. Run two consecutive assessments online and offline, one by name and one by LRN, with microphone access denied. Verify distinct learner IDs, the same assessor, no student session and no carryover. Test duplicate names, failed saves, expired access and out-of-class denial. Check that raw LRNs stay out of browser storage, logs and sync operations.
 
 ### Identity and mandatory encryption
 
@@ -61,7 +62,7 @@ Treat education records as sensitive under the [Philippine Data Privacy Act, sec
 | Client | React, strict TypeScript, Vite, pnpm workspace. Bundle fonts, prompts, playback assets and approved lessons. |
 | Device | IndexedDB via Dexie. Commit encrypted records and outbox entries together. Use browser audio playback and optional teacher-controlled microphone capture. |
 | Service | Python, FastAPI, Pydantic, SQLAlchemy and Alembic. One Docker image with identity, literacy, assessment, intervention, reporting, content and sync modules. |
-| Hosting | Pilot with managed Supabase PostgreSQL, Auth for staff and private Storage for signed packages and authorized backups. Use a restricted server database role. Keep privileged keys server-side. |
+| Hosting | Pilot with managed Supabase PostgreSQL and private Storage for signed packages and authorized backups. Supabase Auth for staff requires the encryption review above. Use a restricted server database role. Keep privileged keys server-side. |
 | Reports | Shared TypeScript aggregation and template code, pdf-lib with embedded fonts, ExcelJS and escaped CSV. Test Filipino text, formula injection, page breaks and memory usage offline. |
 | Speech | Start with teacher scoring. Trial PyTorch export to ONNX Runtime Web in a worker. Compare native inference if export fidelity, size or latency fails. |
 | Delivery | GitHub Actions, Vitest, Playwright, pytest against PostgreSQL and physical iOS and Android browser trials. Pin toolchains, dependencies and image digests after the trial. |
@@ -82,7 +83,7 @@ Use the same fixtures for TypeScript rules and Python validation. The API checks
 ### First end-to-end workflow
 
 1. A staff member signs in online and registers the device. The service issues scoped access for assigned classes and provisions the approved roster, content and policy. Verify the staff token and current school membership on every server request.
-2. The teacher opens Student sign-in, enters the LRN and confirms the matched learner under the access rules above.
+2. From Assess a student, the teacher finds the learner by name or LRN, confirms the match, selects a rubric and records oral responses under the teacher's own session.
 3. Save an attempt, its reward entitlement and pending operation atomically. Show success after commit. Derive progress from unique attempts and teacher decisions. Keep uncertain speech pending for review and allow manual assessment.
 4. A teacher records baseline, target skill, planned action and follow-up date. Append observations and reassessments to the intervention history. Generate class reports from a consistent local snapshot showing class, filters, last successful pull and pending count. Label cached school summaries with their snapshot date.
 5. Require export permission and audit each export. Use the approved browser download flow for approved destinations. Compare PDF, CSV and XLSX totals with the same fixture. Central reports include synchronized records only.
@@ -122,7 +123,7 @@ Use the provisional 16-week, 1,280–2,260 person-hour envelope from PRD §17. C
 | Weeks 2–4 | Technical lead and QA | Installed PWA on weakest device, offline save and restart, lost acknowledgement replay, replacement-device restore and sample export |
 | Weeks 4–8 | Mobile and API leads | Provisioning, profile isolation, installed activity, teacher assessment, durable reward and sync demonstrated |
 | Weeks 8–12 | Web and curriculum leads | Intervention history, required reports, admin controls, signed updates and conflict review accepted by teachers |
-| Weeks 13–15 | QA and school IT | PRD QA-01 through QA-15, accessibility review, recovery drill and pilot sign-off recorded |
+| Weeks 13–15 | QA and school IT | PRD QA-01 through QA-18, accessibility review, recovery drill and pilot sign-off recorded |
 | Week 16 | Project manager and school maintainer | Versioned PWA build, deployment and rollback rehearsal, school-owned credentials, manuals, training and independent data export |
 
 For the week 4 trial record device model, OS, browser version, free storage, dataset size and build hash. Record a synthetic day of assessments offline, close the browser, reboot, verify records, restore an encrypted backup on another device and reconcile without duplicates. Test denied persistence, low storage and failed unlock. Run 20 offline cold starts and 100 ordinary interactions on each candidate device. Report median, p95 and maximum against PRD targets of 5 seconds startup and 200 ms UI response. Seek agreement on the acceptance percentile. Kill the app after save, drop the server acknowledgement and repeat synchronization. Require zero lost or duplicated committed assessments. Block stack approval on failed durability or isolation tests.
