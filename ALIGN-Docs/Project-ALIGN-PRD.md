@@ -3,7 +3,7 @@
 
 | Property | Value |
 |---|---|
-| Version | 0.3.2 — Draft |
+| Version | 0.4.0 — Phase 1 engineering baseline, pending school review |
 | Date | December 18, 2026 |
 | Project | Academic Literacy Improvement through Guided Monitoring and Nurturing Reading Development |
 | Beneficiary | Mabayuan Elementary School |
@@ -35,6 +35,21 @@ The formal school request establishes recording reading proficiency, identifying
 P0 denotes essential release functionality; P1 denotes advanced functionality subject to validation; P2 denotes optional enhancements. The initial release must remain useful even if automatic speech assessment is not ready.
 
 In scope: learner profiles, teacher assessments, curriculum packages, offline learning, progress tracking, intervention management, reporting, secure synchronization, backups and administration. Validated speech inference is a conditional deliverable. Out of scope: clinical diagnosis, unrestricted conversational AI, mandatory cloud inference, foundation-model training from scratch, guaranteed publication and multi-school production rollout.
+
+### 3.1 Phase 1 classroom baseline and Phase 5 handoff
+
+The first release candidate must demonstrate a complete monitoring cycle. A teacher assesses two learners offline, reconnects, identifies a learner for review, records an intervention and compares the follow-up result with the baseline. A second authorized teacher must be able to interpret the history from the saved rubric and observations. Use synthetic data until school approval.
+
+| Classroom decision | Required evidence | Database design |
+|---|---|---|
+| Staff control the device. Learners respond orally. | FR-01/02, QA-08/17. A teacher can distinguish same-name learners within the assigned class without asking a child to say an LRN publicly. | [Roster and permissions](Database-Design.md#roster-and-permissions) |
+| Printed material and manual scoring work independently of speech, audio capture and rewards. | FR-06, QA-02/14/16/18. Save two learners in airplane mode, restart and verify each result. | [Assessment history](Database-Design.md#assessment-history) |
+| Teacher review determines intervention and follow-up. | FR-07/08/10. Compare baseline, correction and reassessment with a dated class report. | [Interventions and reporting](Database-Design.md#interventions-and-reporting) |
+| Classroom saves survive retries. | FR-11, QA-03/04/05. Reconnect twice and reconcile counts and ownership. | [Synchronization](Database-Design.md#synchronization) |
+
+Acceptance fixture: assess two same-name learners, correct one score, open a plan for that learner and record one reassessment. After two sync retries expect two learners, three effective assessments, four historical attempts and one plan. Retain the original score for audit. A missing follow-up remains pending.
+
+The school request establishes monitoring, intervention and reporting. Teacher-only device handling and manual LRN entry are project decisions from classroom planning. Treat provisional engineering targets separately from school acceptance. Record walkthrough results and approvals in §§21–22.
 
 ## 4. Users and permissions
 
@@ -72,7 +87,7 @@ Offline operation must not require live authentication, remote assets, CDN fonts
 
 Teachers and administrators share a staff sign-in page. Verify school membership and roles on the server and route staff to their respective dashboards. Classroom access requires teacher assignment. Only teachers handle classroom devices. Find student selects an assigned learner within the teacher session without opening a student account or creating a learner session. Rate-limit authentication and lookup attempts. Register devices, protect local keys, isolate staff workspaces and enforce provisioned offline access limits.
 
-Acceptance: a provisioned teacher can reopen the app offline; an unprivileged learner cannot access another learner's records; revoked access is enforced upon successful reconnection.
+Acceptance: a provisioned teacher can reopen the app offline. An unassigned staff member cannot retrieve another class's records. Returning from a learner-facing prompt requires teacher control. Recheck revocation on reconnection before displaying refreshed records.
 
 ### FR-02 — Learner information management (P0)
 
@@ -197,16 +212,19 @@ Core entities: schools, academic years, users, roles, teachers, class sections, 
 erDiagram
     SCHOOL ||--o{ CLASS_SECTION : contains
     ACADEMIC_YEAR ||--o{ CLASS_SECTION : defines
-    TEACHER ||--o{ CLASS_SECTION : manages
+    TEACHER ||--o{ TEACHING_ASSIGNMENT : holds
+    CLASS_SECTION ||--o{ TEACHING_ASSIGNMENT : authorizes
     CLASS_SECTION ||--o{ ENROLLMENT : includes
     LEARNER ||--o{ ENROLLMENT : has
-    LEARNER ||--o{ ASSESSMENT_ATTEMPT : receives
-    TEACHER ||--o{ ASSESSMENT_ATTEMPT : records
-    LEARNER ||--o{ INTERVENTION_PLAN : receives
+    ENROLLMENT ||--o{ ASSESSMENT_ATTEMPT : receives
+    TEACHING_ASSIGNMENT ||--o{ ASSESSMENT_ATTEMPT : records
+    RUBRIC_VERSION ||--o{ ASSESSMENT_ATTEMPT : governs
+    ASSESSMENT_ATTEMPT ||--|{ ITEM_RESPONSE : contains
+    ENROLLMENT ||--o{ INTERVENTION_PLAN : receives
     INTERVENTION_PLAN ||--o{ INTERVENTION_ACTIVITY : contains
     CURRICULUM_PACKAGE ||--o{ MODULE : contains
     MODULE ||--o{ EXERCISE : contains
-    EXERCISE ||--o{ ASSESSMENT_ATTEMPT : references
+    EXERCISE |o--o{ ASSESSMENT_ATTEMPT : supports
     ASSESSMENT_ATTEMPT ||--o{ SPEECH_EVALUATION : may_have
     MODEL_VERSION ||--o{ SPEECH_EVALUATION : produces
 ```
@@ -367,8 +385,9 @@ Provide a versioned PWA release, documented backend deployment, database migrati
 
 - Target grades, languages, accents and approved reading assessment framework.
 - Device inventory, operating systems, storage, microphone quality and connectivity.
-- Learner population, teacher assignments and shared-device workflows.
-- Required report templates and export formats.
+- Teacher representatives demonstrate class selection, duplicate-name confirmation, printed prompts, scoring, interruption recovery and handoff between teachers using two synthetic records. Record any need for shared staff devices and reassignment.
+- Curriculum lead supplies a versioned rubric, sample printed card, rules for skipped responses, correction reasons, review criteria and follow-up expectations. Leave proficiency thresholds unconfigured until approved.
+- Reporting lead reconciles a sample classroom register and intervention summary against the two records. Confirm required columns, recipients, formats and handling of printed copies.
 - Approved curriculum content and content ownership.
 - Expected automated assessment granularity and validation thresholds.
 - Data controller responsibilities, consent, retention and deletion policies.
@@ -385,7 +404,9 @@ Primary inputs: `Letter Request from MES.pdf` (formal request for Project ALIGN 
 | School principal / beneficiary | Pending |
 | Designated teacher representatives | Pending |
 | Gordon College CommEx / practicum adviser | Pending |
-| Technical lead | Draft for review |
+| Technical lead | Engineering baseline prepared for review |
+
+Record reviewer, date, evidence link and disposition for each decision. Keep unresolved classroom changes open for revision. Phase 1 documentation can enter database review while school acceptance remains pending.
 
 ## 23. Initial system flowchart
 
@@ -408,13 +429,14 @@ flowchart TD
     Match -- No --> I
     Match -- Yes --> Choose[Select exercise or assessment and rubric]
     Choose --> J[Present printed card or local prompt]
-    J --> K[Capture response]
+    J --> K[Teacher records oral response]
     K --> L{Teacher opts into validated speech assistance?}
     L -- Yes --> M[Run local inference]
     M --> N{Sufficient confidence?}
     N -- Yes --> O[Generate provisional score and feedback]
     N -- No --> P[Retry or request teacher review]
-    L -- No --> Q
+    L -- No --> Manual[Teacher marks response using rubric]
+    Manual --> Q
     P --> Q[Record pending or teacher-reviewed assessment]
     O --> R[Update progress and rewards]
     Q --> R
@@ -452,6 +474,8 @@ Read-only actions do not create outbox mutations. Administrative actions requiri
 ## 24. Initial Gane & Sarson data flow diagrams
 
 ### 24.1 Notation and conventions
+
+**Classroom interpretation of the existing Draw.io and PNG set.** The context and Level 1 learner access arrows represent identification relayed through an assigned teacher. The teacher supplies the authorization context to Level 2 assessment. A printed card supplies the prompt and the teacher enters marks directly into the attempt store. Level 3 speech applies only when explicitly enabled. Synchronization and reconciliation receive teacher-authored operations. The earlier learner access labels are superseded by FR-01 and FR-06.
 
 These are logical DFDs, not control-flow diagrams. The PNG diagrams use partitioned rounded processes, double-outline external entities and open-ended data stores with identifier compartments. Neighboring processes retain process symbols. Editable source: [Draw.io diagrams](diagrams/dfd/Project-ALIGN-DFD.drawio). Arrows represent named data, never control transitions. D0 denotes a logical store group that is decomposed into D1–D8 below; these are logical stores, not new ERD tables. The context diagram is called Level 0 in this document. Level 3 decomposes selected Level 2 processes rather than duplicating the entire system.
 
