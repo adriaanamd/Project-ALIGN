@@ -10,40 +10,54 @@
 | Requirements | [Product requirements](Project-ALIGN-PRD.md), especially §§5–12, 15, 17 and 21 |
 | Commitment point | End of week 4, after device, recovery and access trials |
 
-**Adopt one Android application with learner and teacher modes, a browser portal for connected administration, and one FastAPI service backed by PostgreSQL.** A teacher should be able to record an assessment, reopen it after a power interruption, plan an intervention and print a classroom report while the school connection is down. Prove that sequence before investing in speech scoring.
+**Adopt a teacher-operated React PWA across iOS, Android and desktop.** Only teachers handle classroom devices. Administrators use connected management screens. Students respond orally or on paper. A teacher selects the learner, presents a prompt or printed card, records the response and confirms the score. Provide a prompt-only view that hides the roster, prior results and staff controls from students. Attribute every assessment to both the learner and the acting teacher.
 
 ### Decision rationale
 
-The school request prioritizes monitoring, intervention and reporting. The largest unresolved question is where teachers actually do those tasks. This design assumes every teacher who needs offline access can use a provisioned Android device. Confirm screen size, keyboard needs, printer access and device sharing with teachers in week 1. Keep teacher access online through the portal as well.
+This decision supersedes the Android-first proposal and requires reconciliation with PRD sections 4 through 8 and the learner use cases before implementation. Retain literacy exercises, audio playback and per-learner rewards under teacher control. Confirm teacher-led pacing and scoring with educators. Independent student navigation and PIN login fall outside this delivery baseline.
 
-| Option | Strongest argument | Cost or failure condition | Decision |
-| --- | --- | --- | --- |
-| React and Capacitor for both offline roles | Share forms, validation, reports and one recovery path across roles | Native bridge must handle encrypted transactions, audio and large exports on the weakest device | First trial |
-| Kotlin and Compose for Android | Direct control over microphone lifecycle, storage and background work | Separate web UI and duplicated client rules | Switch if the bridge fails durability or timing trials after profiling |
-| Android learner app plus teacher PWA as proposed in PRD §8 | Teachers can work on existing computers | Second offline store requires independent protection, eviction, restore and upgrade tests | Reopen immediately if offline desktop use is essential |
-| Flutter for both roles | Shared mobile widgets and compiled app logic | Requires Dart ownership and a separate evaluation of printable web reports and native integrations | Reconsider if maintainers have stronger Flutter experience |
+| Option | Benefit | Decision trigger |
+| --- | --- | --- |
+| Installable PWA | One teacher workflow across phones, tablets and computers | First trial on actual teacher devices |
+| Capacitor with native storage for iOS and Android | Reuse React screens with platform key custody and native persistence | Adopt where browser protection, durability or recovery fails |
+| Kotlin Android app | Direct control over local audio and storage | Consider only for a confirmed Android-only deployment with failed web trials |
 
-Use Vite for the signed app bundle and the authenticated portal. Neither workflow benefits enough from server rendering to justify a second application server. A static portal needs a network connection for records. If desktop offline work is required, prototype encrypted IndexedDB on managed devices, test eviction and key recovery, and obtain privacy approval before storing records. Evaluate a packaged desktop client if browser persistence fails. Re-estimate that work before committing to the pilot.
+Cache the application shell and approved public assets with a service worker. Keep private responses out of HTTP and service worker caches. Request persistent storage, check the result and show storage readiness before offline work. Sync on open, resume, reconnection and manual request while active. Display the pending count until acknowledgement. Browser data clearing can destroy unsynced work. Verify the recoverable backup interval with school IT before enabling offline capture.
 
-Prefer a single Python API over direct client database writes. One transaction can enforce assignment, revision checks, audit history and retry behavior. A TypeScript API would share more types directly with React and is a reasonable substitute if the maintenance team lacks Python expertise. Use generated contracts to limit drift. Keep speech research independently deployable from the API.
+### Identity and mandatory encryption
+
+Create a student account as a school-scoped learner profile linked to a required Learner Reference Number (LRN). Use a random UUID for relationships, URLs, operations and reporting joins. A teacher authenticates under their own identity. Never use the LRN as a password, token or public identifier. Restrict enrollment to connected authorized staff. Validate and encrypt the LRN at enrollment. Resolve duplicates centrally using a school-scoped keyed HMAC-SHA-256 lookup with a separate secret and a unique database constraint. Limit lookup access, mask displayed values and audit exceptional disclosure. Exclude LRNs from offline rosters and routine reports.
+
+**AES-256-GCM is mandatory for all persisted teacher, student and administrator data.** Cover identity and contact fields, assignments, scores, interventions, audit payloads, pending operations, cached reports, backups and exports. Inventory sensitive metadata too. Document any clear routing identifiers, revisions and derived indexes for explicit review. Use TLS in transit. Keep decrypted values in authorized active sessions only.
+
+| Boundary | Required control |
+| --- | --- |
+| FastAPI and PostgreSQL | Encrypt before persistence using a maintained AEAD library. Use envelope encryption with versioned data keys wrapped by a separately managed key service. Authorize before decryption. Include receipts, change feeds and object payloads. |
+| PWA | Use Web Crypto AES-GCM with 256-bit keys for IndexedDB records. Provision separate device and staff keys. Require approved offline unlock and test key isolation across users. Keep unwrapped keys out of persistent plaintext storage. Lock on inactivity and clear views on sign-out. |
+| Every write | Generate a fresh 96-bit nonce per encryption under a key, enforce uniqueness and use a 128-bit authentication tag. Bind school, record ID, field and schema version as authenticated data. Store nonce, ciphertext, tag and key version. Reject failed authentication before applying data. |
+| Recovery | Test key rotation, revoked devices and replacement-device recovery with school-controlled key custody. Restore historical key versions only through authorized recovery. Verify tampered ciphertext and swapped records fail closed. |
+| Reports | Generate PDF, CSV and XLSX in memory. Save only inside an AES-256-GCM encrypted container with an authorized reader. Confirm printing and any plaintext release exception with the school before enabling it. |
+| Managed services | Supabase Auth remains conditional. Verify coverage for provider-held account details, sessions, logs and backups before approval. Application encryption cannot establish provider compliance. Require an approved identity alternative if the provider cannot meet the requirement. |
+
+Treat education records as sensitive under the [Philippine Data Privacy Act, section 3](https://privacy.gov.ph/data-privacy-act/). The algorithm is a project requirement. Obtain school privacy review of collection, access, retention, key recovery and teacher-owned device use before processing actual records.
 
 ### Implementation baseline
 
 | Area | Choice and responsibility |
 | --- | --- |
-| Client | React, strict TypeScript, Vite, pnpm workspace. Bundle fonts, prompts, playback assets and initial approved lessons. Capacitor packages Android. |
-| Device | Kotlin plugin owns SQLCipher for SQLite, Android Keystore key wrapping, AudioRecord and WorkManager retry scheduling. Invoke named operations from the UI. Keep transaction boundaries native. |
+| Client | React, strict TypeScript, Vite, pnpm workspace. Bundle fonts, prompts, playback assets and approved lessons. |
+| Device | IndexedDB via Dexie. Commit encrypted records and outbox entries together. Use browser audio playback and optional teacher-controlled microphone capture. |
 | Service | Python, FastAPI, Pydantic, SQLAlchemy and Alembic. One Docker image with identity, literacy, assessment, intervention, reporting, content and sync modules. |
 | Hosting | Pilot with managed Supabase PostgreSQL, Auth for staff and private Storage for signed packages and authorized backups. Use a restricted server database role. Keep privileged keys server-side. |
 | Reports | Shared TypeScript aggregation and template code, pdf-lib with embedded fonts, ExcelJS and escaped CSV. Test Filipino text, formula injection, page breaks and memory usage offline. |
-| Speech | Start with teacher scoring. Trial PyTorch export to ONNX Runtime Mobile behind a Kotlin interface. Compare LiteRT if export fidelity, size or latency fails. |
-| Delivery | GitHub Actions, Vitest, Playwright, pytest against PostgreSQL and Android instrumentation. Pin toolchains, dependencies and image digests after the trial. |
+| Speech | Start with teacher scoring. Trial PyTorch export to ONNX Runtime Web in a worker. Compare native inference if export fidelity, size or latency fails. |
+| Delivery | GitHub Actions, Vitest, Playwright, pytest against PostgreSQL and physical iOS and Android browser trials. Pin toolchains, dependencies and image digests after the trial. |
 
 ### Boundaries and ownership
 
 | Proposed path | Maintainer | Public contract |
 | --- | --- | --- |
-| apps/android | Mobile lead | Role navigation, native operations, local migrations and retry worker |
+| apps/teacher | Client lead | Teacher navigation, local migrations and foreground sync |
 | apps/portal | Web lead | Scoped teacher views, account administration and school reporting |
 | packages/domain | Literacy lead | Versioned rubrics, activity rules, reward eligibility and report calculations |
 | packages/contracts | API lead | Generated TypeScript client from FastAPI OpenAPI and synthetic examples |
@@ -55,10 +69,10 @@ Use the same fixtures for TypeScript rules and Python validation. The API checks
 ### First end-to-end workflow
 
 1. A staff member signs in online and registers the device. The service issues scoped access for assigned classes and provisions the approved roster, content and policy. Verify the staff token and current school membership on every server request.
-2. Unlock the local staff workspace under the approved offline policy. Learner selection opens a restricted session for one profile. Check scope inside native data operations, clear cached views on switch and require staff reauthentication to return. Rate-limit PIN attempts. Keep staff tokens outside WebView storage.
+2. Unlock the local staff workspace under the approved offline policy. Check teacher assignment before opening a profile. Clear the previous learner views on switch and use an approved session storage mechanism.
 3. Save an attempt, its reward entitlement and pending operation atomically. Show success after commit. Derive progress from unique attempts and teacher decisions. Keep uncertain speech pending for review and allow manual assessment.
 4. A teacher records baseline, target skill, planned action and follow-up date. Append observations and reassessments to the intervention history. Generate class reports from a consistent local snapshot showing class, filters, last successful pull and pending count. Label cached school summaries with their snapshot date.
-5. Require export permission and audit each export. Use the Android document picker for approved destinations. Compare PDF, CSV and XLSX totals with the same fixture. Central reports include synchronized records only.
+5. Require export permission and audit each export. Use the approved browser download flow for approved destinations. Compare PDF, CSV and XLSX totals with the same fixture. Central reports include synchronized records only.
 
 ### Persistence and reconciliation
 
@@ -92,13 +106,13 @@ Use the provisional 16-week, 1,280–2,260 person-hour envelope from PRD §17. C
 | Window | Responsible role | Exit evidence |
 | --- | --- | --- |
 | Weeks 1–2 | Project manager and teacher lead | Device inventory, classroom workflow walkthrough, approved sample rubric, report and privacy decisions |
-| Weeks 2–4 | Technical lead and QA | Signed prototype on weakest device, offline save and restart, lost acknowledgement replay, replacement-device restore and sample export |
-| Weeks 4–8 | Mobile and API leads | Provisioning, learner isolation, installed activity, teacher assessment, durable reward and sync demonstrated |
+| Weeks 2–4 | Technical lead and QA | Installed PWA on weakest device, offline save and restart, lost acknowledgement replay, replacement-device restore and sample export |
+| Weeks 4–8 | Mobile and API leads | Provisioning, profile isolation, installed activity, teacher assessment, durable reward and sync demonstrated |
 | Weeks 8–12 | Web and curriculum leads | Intervention history, required reports, admin controls, signed updates and conflict review accepted by teachers |
 | Weeks 13–15 | QA and school IT | PRD QA-01 through QA-15, accessibility review, recovery drill and pilot sign-off recorded |
-| Week 16 | Project manager and school maintainer | Signed build, deployment and rollback rehearsal, school-owned credentials, manuals, training and independent data export |
+| Week 16 | Project manager and school maintainer | Versioned PWA build, deployment and rollback rehearsal, school-owned credentials, manuals, training and independent data export |
 
-For the week 4 trial record device model, OS, WebView, free storage, dataset size and build hash. Run 20 offline cold starts and 100 ordinary interactions on each candidate device. Report median, p95 and maximum against PRD targets of 5 seconds startup and 200 ms UI response. Seek agreement on the acceptance percentile. Kill the app after save, drop the server acknowledgement and repeat synchronization. Require zero lost or duplicated committed assessments. Block stack approval on failed durability or isolation tests.
+For the week 4 trial record device model, OS, browser version, free storage, dataset size and build hash. Record a synthetic day of assessments offline, close the browser, reboot, verify records, restore an encrypted backup on another device and reconcile without duplicates. Test denied persistence, low storage and failed unlock. Run 20 offline cold starts and 100 ordinary interactions on each candidate device. Report median, p95 and maximum against PRD targets of 5 seconds startup and 200 ms UI response. Seek agreement on the acceptance percentile. Kill the app after save, drop the server acknowledgement and repeat synchronization. Require zero lost or duplicated committed assessments. Block stack approval on failed durability or isolation tests.
 
 For speech, measure capture-end to result against two seconds on the same hardware. Require educator-approved accuracy and subgroup criteria, speaker-independent evaluation and noisy classroom trials under PRD §13. If validation fails, release teacher scoring and record the research outcome.
 
@@ -112,10 +126,10 @@ Use synthetic fixtures in prompts, logs and CI. Keep real learner records, recor
 
 | Risk or dependency | Owner and deadline | Response |
 | --- | --- | --- |
-| Teachers require offline Windows access | Teacher lead, week 1 | Trigger desktop trial and revise staffing before platform approval |
+| Teacher device compatibility | Teacher lead, week 1 | Inventory teacher browsers and confirm offline access needs |
 | Hosting and maintenance costs exceed budget | School IT, week 2 | Price compute, storage, transfer, backup retention, domain and support. Compare managed hosting with school-operated Docker and PostgreSQL including staff time |
 | Device loss or prolonged disconnection | Privacy lead, week 2 | Approve offline validity, recovery custody, retention and revocation workflow |
-| Native bridge or encrypted storage fails | Mobile lead, week 4 | Benchmark the same workflow in Kotlin and record the switch decision |
+| Browser persistence or key protection fails | Mobile lead, week 4 | Benchmark the same workflow in Capacitor and record the switch decision |
 | Speech evidence falls short | Research lead, week 12 | Keep manual assessment available for pilot and turnover |
 
 Record the selected device matrix, benchmark results, cost estimate, reviewer names and decision date here at review. Reopen ADR-001 if platform access, privacy constraints or maintenance ownership changes.
