@@ -1,5 +1,7 @@
 # Project ALIGN — Read Tracker Plus
 
+**Academic Literacy Improvement through Guided Monitoring and Nurturing Reading Development**
+
 Project ALIGN is an AI-assisted literacy assessment and learning
 platform designed to help young learners develop foundational
 reading skills through interactive exercises, speech recognition,

@@ -1,5 +1,7 @@
 # Project ALIGN | Read Tracker Plus
 
+**Academic Literacy Improvement through Guided Monitoring and Nurturing Reading Development**
+
 ## Technical architecture and delivery decision
 
 | Control | Baseline |

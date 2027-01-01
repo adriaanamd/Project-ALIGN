@@ -1,5 +1,7 @@
 # Project ALIGN | Delivery roadmap and checklist
 
+**Academic Literacy Improvement through Guided Monitoring and Nurturing Reading Development**
+
 **Current position:** Phase 1 has an engineering baseline. School acceptance is pending. Phase 5 has a tested classroom schema prototype. Phases 2–4 inform that design and can still change it. The repository contains design material and database checks. The application and its CI pipeline remain to be built.
 
 Use this checklist at each review. Check an item when its stated evidence exists. A completed document establishes a proposal. A trial requires observed results, and approval requires a named reviewer and date. If a decision changes, reopen the affected items and record the revision in the decision log below.

@@ -1,5 +1,7 @@
 # ALIGN database design | Phase 5
 
+**Academic Literacy Improvement through Guided Monitoring and Nurturing Reading Development**
+
 [PRD baseline](Project-ALIGN-PRD.md#31-phase-1-classroom-baseline-and-phase-5-handoff) · [Technical architecture](Technical-Architecture.md) · [PostgreSQL design DDL](database/classroom.sql) · [Rollback-only checks](database/checks.sql)
 
 This schema is a reviewable PostgreSQL model for the teacher assessment cycle. Apply it to a disposable empty database before running the checks. Production migrations depend on Phase 2 access policies and Phase 4 synchronization decisions. FastAPI owns writes. Grant no client direct table access.
